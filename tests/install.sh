@@ -185,3 +185,178 @@ status_symlink_permissions() {
   assert_contains "$tmp/output" 'Permissions: .gitconfig (644 -> 600)'
 }
 run_test status_symlink_permissions
+
+rollback_injected() {
+  setup
+  "$installer" > /dev/null
+  cp "$HOME/.local/var/dotfiles.tgz" "$tmp/snapshot"
+  cp "$HOME/.gitconfig" "$tmp/original"
+  chmod 640 "$HOME/.gitconfig"
+  printf '\n# update\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  change_git_mode
+  mkdir "$tmp/bin"
+  real_patch=$(command -v patch)
+  cat > "$tmp/bin/patch" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ \$arg = --dry-run ]]; then exec "$real_patch" "\$@"; fi
+done
+"$real_patch" "\$@"
+exit 1
+EOF
+  chmod +x "$tmp/bin/patch"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  assert_equal_files "$tmp/original" "$HOME/.gitconfig"
+  assert_mode 640 "$HOME/.gitconfig"
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
+}
+
+rollback_symlink() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.gitconfig" "$HOME/target"
+  ln -s target "$HOME/.gitconfig"
+  chmod 640 "$HOME/target"
+  cp "$HOME/target" "$tmp/original"
+  cp "$HOME/.local/var/dotfiles.tgz" "$tmp/snapshot"
+  change_git_mode
+  mkdir "$tmp/bin"
+  real_chmod=$(command -v chmod)
+  cat > "$tmp/bin/chmod" <<EOF
+#!/usr/bin/env bash
+if [[ \$* = *"$HOME/.gitconfig"* ]]; then exit 1; fi
+exec "$real_chmod" "\$@"
+EOF
+  chmod +x "$tmp/bin/chmod"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  [[ -L "$HOME/.gitconfig" && $(readlink "$HOME/.gitconfig") = target ]]
+  assert_equal_files "$tmp/original" "$HOME/target"
+  assert_mode 640 "$HOME/target"
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
+}
+
+rollback_snapshot_failure() {
+  setup
+  "$installer" > /dev/null
+  cp "$HOME/.gitconfig" "$tmp/original"
+  cp "$HOME/.local/var/dotfiles.tgz" "$tmp/snapshot"
+  printf '\n# update\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  mkdir "$tmp/bin"
+  cat > "$tmp/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  assert_equal_files "$tmp/original" "$HOME/.gitconfig"
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
+}
+
+unsafe_symlink() {
+  setup
+  "$installer" > /dev/null
+  rm "$HOME/.gitconfig"
+  ln -s missing "$HOME/.gitconfig"
+  change_git_mode
+  # Another changed file triggers backup even though this link is unchanged.
+  awk '$2 == ".gitconfig" { $1 = "0644" } { print }' "$tmp/repo/manifest.txt" > "$tmp/manifest"
+  mv "$tmp/manifest" "$tmp/repo/manifest.txt"
+  printf '\n# update\n' >> "$tmp/repo/files/zsh/zshrc.zsh"
+  assert_failure "$installer" > "$tmp/output" 2>&1
+  assert_contains "$tmp/output" 'Cannot safely back up: .gitconfig'
+  [[ -L "$HOME/.gitconfig" ]]
+}
+run_test rollback_injected
+run_test rollback_symlink
+run_test rollback_snapshot_failure
+run_test unsafe_symlink
+
+rollback_signal_and_paths() {
+  setup
+  "$installer" > /dev/null
+  cp "$HOME/.gitconfig" "$tmp/original"
+  cp "$HOME/.local/var/dotfiles.tgz" "$tmp/snapshot"
+  awk '$2 != ".gitconfig" { print }' "$tmp/repo/manifest.txt" > "$tmp/manifest"
+  printf '0644 .newfile files/git/gitconfig.ini\n' >> "$tmp/manifest"
+  mv "$tmp/manifest" "$tmp/repo/manifest.txt"
+  mkdir "$tmp/bin"
+  real_patch=$(command -v patch)
+  cat > "$tmp/bin/patch" <<EOF
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ \$arg = --dry-run ]]; then exec "$real_patch" "\$@"; fi
+done
+"$real_patch" "\$@"
+kill -TERM "\$PPID"
+EOF
+  chmod +x "$tmp/bin/patch"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  assert_equal_files "$tmp/original" "$HOME/.gitconfig"
+  assert_absent "$HOME/.newfile"
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
+}
+
+rollback_failure_retains_backup() {
+  setup
+  "$installer" > /dev/null
+  printf '\n# update\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  mkdir "$tmp/bin"
+  real_cp=$(command -v cp)
+  cat > "$tmp/bin/cp" <<EOF
+#!/usr/bin/env bash
+if [[ \${2:-} = *'/backup/'*'.data' ]]; then exit 1; fi
+exec "$real_cp" "\$@"
+EOF
+  cat > "$tmp/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "$tmp/bin/cp" "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  assert_contains "$tmp/output" 'Could not restore file:'
+  assert_contains "$tmp/output" 'manual recovery is required'
+  backup=$(sed -n 's/.*Backup retained at \(.*\)\/backup; manual.*/\1/p' "$tmp/output")
+  assert_file "$backup/backup/paths"
+  rm -rf "$backup"
+}
+run_test rollback_signal_and_paths
+run_test rollback_failure_retains_backup
+
+rollback_readonly_link_target() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.gitconfig" "$HOME/target"
+  ln -s "$HOME/target" "$HOME/.gitconfig"
+  cp "$HOME/target" "$tmp/original"
+  awk '$2 == ".gitconfig" { $1 = "0400" } { print }' "$tmp/repo/manifest.txt" > "$tmp/manifest"
+  mv "$tmp/manifest" "$tmp/repo/manifest.txt"
+  mkdir "$tmp/bin"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/bin/mv"
+  chmod +x "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  [[ -L "$HOME/.gitconfig" && $(readlink "$HOME/.gitconfig") = "$HOME/target" ]]
+  assert_equal_files "$tmp/original" "$HOME/target"
+  assert_mode 644 "$HOME/target"
+}
+
+rollback_snapshot_symlink() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.local/var/dotfiles.tgz" "$HOME/.local/var/prior.tgz"
+  ln -s prior.tgz "$HOME/.local/var/dotfiles.tgz"
+  cp "$HOME/.local/var/prior.tgz" "$tmp/snapshot"
+  printf '\n# update\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  mkdir "$tmp/bin"
+  real_mv=$(command -v mv)
+  cat > "$tmp/bin/mv" <<EOF
+#!/usr/bin/env bash
+"$real_mv" "\$@"
+exit 1
+EOF
+  chmod +x "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  [[ -L "$HOME/.local/var/dotfiles.tgz" && $(readlink "$HOME/.local/var/dotfiles.tgz") = prior.tgz ]]
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/prior.tgz"
+}
+run_test rollback_readonly_link_target
+run_test rollback_snapshot_symlink
