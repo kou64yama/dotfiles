@@ -33,7 +33,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Run installer regression tests
-        run: bash tests/install.sh
+        run: bash tests/run.sh
       - name: Run install.sh outside repo cwd
         run: |
           tmp_home="$(mktemp -d)"
