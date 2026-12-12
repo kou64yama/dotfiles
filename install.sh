@@ -11,10 +11,10 @@ status=no
 show_diff=no
 
 file_mode() {
-  if stat -f '%Lp' "$1" >/dev/null 2>&1; then
-    stat -f '%Lp' "$1"
+  if stat -L -f '%Lp' "$1" >/dev/null 2>&1; then
+    stat -L -f '%Lp' "$1"
   else
-    stat -c '%a' "$1"
+    stat -L -c '%a' "$1"
   fi
 }
 

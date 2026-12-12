@@ -172,3 +172,16 @@ run_test permission_changes
 run_test permission_and_content_update
 run_test permission_conflict
 run_test missing_permission_target
+
+status_symlink_permissions() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.gitconfig" "$HOME/gitconfig-target"
+  ln -s gitconfig-target "$HOME/.gitconfig"
+  "$installer" --status > "$tmp/output"
+  assert_contains "$tmp/output" 'No local changes'
+  chmod 600 "$HOME/gitconfig-target"
+  "$installer" --status > "$tmp/output"
+  assert_contains "$tmp/output" 'Permissions: .gitconfig (644 -> 600)'
+}
+run_test status_symlink_permissions
