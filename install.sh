@@ -7,17 +7,61 @@ trap 'if [[ -n "$sandbox" ]]; then rm -rf "$sandbox"; fi' EXIT
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 sandbox=$(mktemp -d)
 interactive=no
+status=no
+show_diff=no
 
-while getopts i OPT; do
-  case $OPT in
-  i) interactive=yes ;;
+while (($#)); do
+  case $1 in
+  -i) interactive=yes ;;
+  --status) status=yes ;;
+  --diff) show_diff=yes ;;
   *)
-    echo "Usage: $0 [-i]" >&2
+    echo "Usage: $0 [-i] | --status [--diff]" >&2
     exit 1
     ;;
   esac
+  shift
 done
-shift $((OPTIND - 1))
+if [[ ( "$status" = yes && "$interactive" = yes ) || ( "$show_diff" = yes && "$status" = no ) ]]; then
+  echo "Usage: $0 [-i] | --status [--diff]" >&2
+  exit 1
+fi
+
+if [[ "$status" = yes ]]; then
+  if [[ ! -f "$HOME/.local/var/dotfiles.tgz" ]]; then
+    echo "Not installed: no snapshot found."
+    exit 0
+  fi
+  mkdir -p "$sandbox/a"
+  tar -xf "$HOME/.local/var/dotfiles.tgz" -C "$sandbox/a"
+  (cd "$sandbox/a" && find . -type f -print) >"$sandbox/files"
+  changed=no
+  while IFS= read -r path; do
+    path=${path#./}
+    target="$HOME/$path"
+    if [[ ! -e "$target" && ! -L "$target" ]]; then
+      echo "Deleted: $path"
+      target=/dev/null
+    elif [[ ! -f "$target" ]]; then
+      echo "Error: Not a regular file: $path" >&2
+      exit 1
+    else
+      result=0
+      diff -q "$sandbox/a/$path" "$target" >/dev/null || result=$?
+      if [[ $result -eq 0 ]]; then continue; fi
+      if [[ $result -ne 1 ]]; then exit "$result"; fi
+      echo "Modified: $path"
+    fi
+    changed=yes
+    if [[ "$show_diff" = yes ]]; then
+      result=0
+      diff -u "$sandbox/a/$path" "$target" || result=$?
+      if [[ $result -gt 1 ]]; then exit "$result"; fi
+    fi
+  done <"$sandbox/files"
+  if [[ "$changed" = no ]]; then echo "No local changes."; fi
+  exit 0
+fi
 
 while read -r line; do
   if [[ "$line" =~ ^# ]] || [[ "$line" =~ ^[\ \t]*$ ]]; then

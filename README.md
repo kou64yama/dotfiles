@@ -12,7 +12,7 @@ Personal configuration files for Git, Zsh, tmux, and Neovim.
 ## Prerequisites
 
 Running `install.sh` from a local checkout requires `bash`, `diff`, `patch`,
-`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `cat`, `rm`, and `mv`.
+`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `cat`, `rm`, `mv`, and `find`.
 The `patch` command must support `--dry-run`, `--forward`, and `--batch`.
 
 The bootstrap installation also requires `curl` and a `tar` implementation
@@ -65,6 +65,10 @@ For local installation, preview the patch before applying it:
 ```bash
 ./install.sh -i
 ```
+
+Run `./install.sh --status` to list files modified or deleted since the last
+installation. Add `--diff` to show their content differences. This check does
+not change files and treats local changes as normal.
 
 Run the installer regression tests with `bash tests/run.sh`. The tests use
 temporary home and repository directories.

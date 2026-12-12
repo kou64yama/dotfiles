@@ -81,3 +81,26 @@ run_test update_install
 run_test conflicting_update
 run_test interactive_install
 run_test remove_managed_file
+status_check() {
+  setup
+  "$installer" --status > "$tmp/output"
+  assert_contains "$tmp/output" 'Not installed'
+  "$installer" > /dev/null
+  cp "$HOME/.local/var/dotfiles.tgz" "$tmp/snapshot"
+  "$installer" --status > "$tmp/output"
+  assert_contains "$tmp/output" 'No local changes'
+  printf '\n# local change\n' >> "$HOME/.gitconfig"
+  cp "$HOME/.gitconfig" "$tmp/local"
+  rm "$HOME/.zshrc"
+  "$installer" --status > "$tmp/output"
+  assert_contains "$tmp/output" 'Modified: .gitconfig'
+  assert_contains "$tmp/output" 'Deleted: .zshrc'
+  "$installer" --status --diff > "$tmp/output"
+  assert_contains "$tmp/output" '+# local change'
+  assert_equal_files "$tmp/local" "$HOME/.gitconfig"
+  assert_absent "$HOME/.zshrc"
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
+  assert_failure "$installer" --diff > /dev/null 2>&1
+  assert_failure "$installer" --status -i > /dev/null 2>&1
+}
+run_test status_check
