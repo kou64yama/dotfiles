@@ -12,7 +12,7 @@ Personal configuration files for Git, Zsh, tmux, and Neovim.
 ## Prerequisites
 
 Running `install.sh` from a local checkout requires `bash`, `diff`, `patch`,
-`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `cat`, `rm`, `mv`, and `find`.
+`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `stat`, `cat`, `rm`, `mv`, and `find`.
 The `patch` command must support `--dry-run`, `--forward`, and `--batch`.
 
 The bootstrap installation also requires `curl` and a `tar` implementation
@@ -28,7 +28,8 @@ bash -c "$(curl -fsSL https://github.com/kou64yama/dotfiles/raw/main/bootstrap.s
 ```
 
 The bootstrap script downloads this repository and runs `install.sh -i`, which
-shows the generated patch before applying it to your home directory.
+shows the generated patch and permission changes before applying them to your
+home directory.
 
 ## Docker
 
@@ -66,9 +67,14 @@ For local installation, preview the patch before applying it:
 ./install.sh -i
 ```
 
-Run `./install.sh --status` to list files modified or deleted since the last
-installation. Add `--diff` to show their content differences. This check does
-not change files and treats local changes as normal.
+The installer applies manifest permissions to new files and whenever the
+manifest permissions change. Otherwise, it preserves local permission changes.
+If a file whose manifest permissions changed has been deleted locally, the
+installer reports an error instead of restoring it.
+
+Run `./install.sh --status` to list files modified or deleted, and permission
+differences, since the last installation. Add `--diff` to show content
+differences. This check does not change files and treats local changes as normal.
 
 Run the installer regression tests with `bash tests/run.sh`. The tests use
 temporary home and repository directories.
