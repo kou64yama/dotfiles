@@ -12,7 +12,7 @@ Personal configuration files for Git, Zsh, tmux, and Neovim.
 ## Prerequisites
 
 Running `install.sh` from a local checkout requires `bash`, `diff`, `patch`,
-`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `stat`, `cat`, `rm`, `mv`, and `find`.
+`tar`, `mktemp`, `dirname`, `basename`, `readlink`, `mkdir`, `cp`, `chmod`, `stat`, `cat`, `rm`, `mv`, and `find`.
 The `patch` command must support `--dry-run`, `--forward`, and `--batch`.
 
 The bootstrap installation also requires `curl` and a `tar` implementation
@@ -71,6 +71,15 @@ The installer applies manifest permissions to new files and whenever the
 manifest permissions change. Otherwise, it preserves local permission changes.
 If a file whose manifest permissions changed has been deleted locally, the
 installer reports an error instead of restoring it.
+
+Before applying changes, the installer backs up managed files and regular-file
+symlink targets. If application fails or receives INT, TERM, or HUP, it restores
+their previous contents, permissions, links, and installation snapshot. A link
+whose target cannot be safely backed up stops installation before changes are
+applied. If restoration fails, the error identifies the affected paths and the
+retained backup directory; its `paths` file maps backup numbers to original
+paths and link targets for manual recovery. Abrupt termination such as SIGKILL,
+power loss, and concurrent external changes are not recoverable automatically.
 
 Run `./install.sh --status` to list files modified or deleted, and permission
 differences, since the last installation. Add `--diff` to show content
