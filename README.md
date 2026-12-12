@@ -11,11 +11,12 @@ Personal configuration files for Git, Zsh, tmux, and Neovim.
 
 ## Prerequisites
 
-The installer requires:
+Running `install.sh` from a local checkout requires `bash`, `diff`, `patch`,
+`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `cat`, `rm`, and `mv`.
+The `patch` command must support `--dry-run`, `--forward`, and `--batch`.
 
-- `bash`
-- `curl`
-- `patch`
+The bootstrap installation also requires `curl` and a `tar` implementation
+that supports gzip extraction and `--strip-components`.
 
 To use all installed configuration files, install the corresponding tools as needed:
 `git`, `zsh`, `tmux`, and `neovim`.
