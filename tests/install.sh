@@ -4,11 +4,11 @@ setup() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   mkdir -p "$tmp/repo" "$tmp/home" "$tmp/work"
-  cp "$repo/install.sh" "$repo/manifest.txt" "$tmp/repo/"
+  cp "$repo/install.py" "$repo/manifest.txt" "$tmp/repo/"
   cp -R "$repo/files" "$tmp/repo/files"
   export HOME="$tmp/home"
   cd "$tmp/work"
-  installer="$tmp/repo/install.sh"
+  installer="$tmp/repo/install.py"
 }
 initial_install() {
   setup
@@ -72,6 +72,31 @@ remove_managed_file() {
   "$installer" > /dev/null
   assert_absent "$HOME/.gitconfig"
 }
+merge_local_change() {
+  setup
+  "$installer" > /dev/null
+  printf '\n# local change\n' >> "$HOME/.gitconfig"
+  sed '1s/^/# upstream update\n/' "$tmp/repo/files/git/gitconfig.ini" > "$tmp/updated"
+  cp "$tmp/updated" "$tmp/repo/files/git/gitconfig.ini"
+  "$installer" > /dev/null
+  assert_contains "$HOME/.gitconfig" '# local change'
+  assert_contains "$HOME/.gitconfig" '# upstream update'
+}
+legacy_snapshot() {
+  setup
+  mkdir -p "$HOME/.local/var"
+  while read -r mode path src; do
+    [[ -z "$mode" || "$mode" == \#* ]] && continue
+    mkdir -p "$(dirname "$HOME/$path")"
+    cp "$tmp/repo/$src" "$HOME/$path"
+  done < "$tmp/repo/manifest.txt"
+  mkdir "$tmp/old"
+  cp -R "$HOME/.gitconfig" "$HOME/.zshrc" "$HOME/.zimrc" "$HOME/.tmux.conf" "$HOME/.config" "$tmp/old/"
+  tar -cf "$HOME/.local/var/dotfiles.tgz" -C "$tmp/old" .
+  printf '\n# updated\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  "$installer" > /dev/null
+  assert_equal_files "$tmp/repo/files/git/gitconfig.ini" "$HOME/.gitconfig"
+}
 run_test initial_install
 run_test repeat_install
 run_test deleted_file
@@ -79,3 +104,5 @@ run_test update_install
 run_test conflicting_update
 run_test interactive_install
 run_test remove_managed_file
+run_test merge_local_change
+run_test legacy_snapshot

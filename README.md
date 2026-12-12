@@ -11,8 +11,7 @@ Personal configuration files for Git, Zsh, tmux, and Neovim.
 
 ## Prerequisites
 
-Running `install.sh` from a local checkout requires `bash`, `diff`, `patch`,
-`tar`, `mktemp`, `dirname`, `mkdir`, `cp`, `chmod`, `cat`, `rm`, and `mv`.
+Running `install.py` requires Python 3.9 or later, `diff`, and `patch`.
 The `patch` command must support `--dry-run`, `--forward`, and `--batch`.
 
 The bootstrap installation also requires `curl` and a `tar` implementation
@@ -27,7 +26,7 @@ To use all installed configuration files, install the corresponding tools as nee
 bash -c "$(curl -fsSL https://github.com/kou64yama/dotfiles/raw/main/bootstrap.sh)"
 ```
 
-The bootstrap script downloads this repository and runs `install.sh -i`, which
+The bootstrap script downloads this repository and runs `python3 install.py -i`, which
 shows the generated patch before applying it to your home directory.
 
 ## Docker
@@ -57,13 +56,13 @@ To add or change an installed file:
 3. Test the installer against a temporary home directory:
 
    ```bash
-   HOME="$(mktemp -d)" ./install.sh
+   HOME="$(mktemp -d)" python3 ./install.py
    ```
 
 For local installation, preview the patch before applying it:
 
 ```bash
-./install.sh -i
+python3 ./install.py -i
 ```
 
 Run the installer regression tests with `bash tests/run.sh`. The tests use

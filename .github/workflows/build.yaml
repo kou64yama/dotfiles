@@ -11,10 +11,23 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.14']
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
       - name: Run ShellCheck
-        run: shellcheck install.sh bootstrap.sh
+        run: shellcheck bootstrap.sh
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: 0.13.9
+      - name: Check Python
+        run: |
+          uvx ruff@0.11.13 check install.py
+          uvx basedpyright@1.29.4 install.py
       - name: Run installer regression tests
         run: bash tests/run.sh
 

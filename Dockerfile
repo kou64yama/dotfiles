@@ -7,11 +7,11 @@ ARG MISE_SHA256_ARM64=e3482fc5dde76502c1714b85963da411698436f06fefef7b6f0ee16fd0
 
 RUN --mount=type=cache,target=/var/lib/apt/lists --mount=type=cache,target=/var/cache/apt/archives,sharing=locked \
   apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl patch
+  && apt-get install -y --no-install-recommends ca-certificates curl patch python3
 
 WORKDIR /workspace
 
-COPY install.sh manifest.txt ./
+COPY install.py manifest.txt ./
 COPY files/ ./files/
 
 ENV HOME=/etc/skel
@@ -27,7 +27,7 @@ RUN set -eu; \
   echo "${mise_sha}  /etc/skel/.local/bin/mise" | sha256sum -c -; \
   chmod 0755 /etc/skel/.local/bin/mise; \
   test "$(/etc/skel/.local/bin/mise --version | awk '{print $1}')" = "${MISE_VERSION}"
-RUN yes | ./install.sh
+RUN python3 ./install.py
 RUN echo skip_global_compinit=1 >> /etc/skel/.zshenv
 
 FROM ubuntu:24.04
