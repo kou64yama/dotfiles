@@ -49,6 +49,8 @@ conflicting_update() {
   printf '\n# conflicting update\n' >> "$tmp/repo/files/git/gitconfig.ini"
   assert_failure "$installer" > "$tmp/output" 2>&1
   assert_contains "$tmp/output" 'Conflicts detected'
+  assert_contains "$tmp/output" '.gitconfig'
+  assert_contains "$tmp/output" 'hunk'
   assert_equal_files "$tmp/local" "$HOME/.gitconfig"
   assert_equal_files "$tmp/snapshot" "$HOME/.local/var/dotfiles.tgz"
 }
