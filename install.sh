@@ -218,7 +218,7 @@ rollback() {
     path="$HOME/${backup_paths[i]}"
     case ${backup_types[i]} in
     link)
-      if ! cp -p "$sandbox/backup/$i.data" "${backup_targets[i]}"; then
+      if ! chmod u+w "${backup_targets[i]}" || ! cp -p "$sandbox/backup/$i.data" "${backup_targets[i]}"; then
         echo "Error: Could not restore link target: ${backup_targets[i]}" >&2
         failed=yes
       fi
@@ -241,15 +241,6 @@ rollback() {
       ;;
     esac
   done
-  if [[ $snapshot_existed = yes ]]; then
-    if ! cp -p "$sandbox/backup/snapshot" "$HOME/.local/var/dotfiles.tgz"; then
-      echo "Error: Could not restore snapshot: $HOME/.local/var/dotfiles.tgz" >&2
-      failed=yes
-    fi
-  elif ! rm -f "$HOME/.local/var/dotfiles.tgz"; then
-    echo "Error: Could not remove new snapshot: $HOME/.local/var/dotfiles.tgz" >&2
-    failed=yes
-  fi
   [[ "$failed" = no ]]
 }
 
@@ -279,11 +270,14 @@ while IFS= read -r path; do
 done <"$sandbox/backup-paths"
 
 mkdir -p "$HOME/.local/var"
-snapshot_existed=no
-if [[ -e "$HOME/.local/var/dotfiles.tgz" || -L "$HOME/.local/var/dotfiles.tgz" ]]; then
-  cp -Pp "$HOME/.local/var/dotfiles.tgz" "$sandbox/backup/snapshot"
-  snapshot_existed=yes
+path=.local/var/dotfiles.tgz
+index=${#backup_paths[@]}
+if ! backup_path "$path" "$index"; then
+  echo "Error: Cannot safely back up: $path" >&2
+  exit 1
 fi
+backup_paths+=("$path")
+printf '%s\t%s\t%s\t%s\n' "$index" "${backup_types[index]}" "$HOME/$path" "${backup_targets[index]:-}" >>"$sandbox/backup/paths"
 snapshot_tmp=$(mktemp "$HOME/.local/var/.dotfiles.tgz.XXXXXXXX")
 tar -cf "$snapshot_tmp" -C "$sandbox/b" .
 applying=yes

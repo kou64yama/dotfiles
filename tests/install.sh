@@ -321,3 +321,42 @@ EOF
 }
 run_test rollback_signal_and_paths
 run_test rollback_failure_retains_backup
+
+rollback_readonly_link_target() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.gitconfig" "$HOME/target"
+  ln -s "$HOME/target" "$HOME/.gitconfig"
+  cp "$HOME/target" "$tmp/original"
+  awk '$2 == ".gitconfig" { $1 = "0400" } { print }' "$tmp/repo/manifest.txt" > "$tmp/manifest"
+  mv "$tmp/manifest" "$tmp/repo/manifest.txt"
+  mkdir "$tmp/bin"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$tmp/bin/mv"
+  chmod +x "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  [[ -L "$HOME/.gitconfig" && $(readlink "$HOME/.gitconfig") = "$HOME/target" ]]
+  assert_equal_files "$tmp/original" "$HOME/target"
+  assert_mode 644 "$HOME/target"
+}
+
+rollback_snapshot_symlink() {
+  setup
+  "$installer" > /dev/null
+  mv "$HOME/.local/var/dotfiles.tgz" "$HOME/.local/var/prior.tgz"
+  ln -s prior.tgz "$HOME/.local/var/dotfiles.tgz"
+  cp "$HOME/.local/var/prior.tgz" "$tmp/snapshot"
+  printf '\n# update\n' >> "$tmp/repo/files/git/gitconfig.ini"
+  mkdir "$tmp/bin"
+  real_mv=$(command -v mv)
+  cat > "$tmp/bin/mv" <<EOF
+#!/usr/bin/env bash
+"$real_mv" "\$@"
+exit 1
+EOF
+  chmod +x "$tmp/bin/mv"
+  PATH="$tmp/bin:$PATH" assert_failure "$installer" > "$tmp/output" 2>&1
+  [[ -L "$HOME/.local/var/dotfiles.tgz" && $(readlink "$HOME/.local/var/dotfiles.tgz") = prior.tgz ]]
+  assert_equal_files "$tmp/snapshot" "$HOME/.local/var/prior.tgz"
+}
+run_test rollback_readonly_link_target
+run_test rollback_snapshot_symlink
