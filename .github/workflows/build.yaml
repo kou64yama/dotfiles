@@ -9,37 +9,29 @@ on:
       - main
 
 jobs:
-  lint:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Run ShellCheck
         run: shellcheck install.sh bootstrap.sh
+      - name: Run installer regression tests
+        run: bash tests/run.sh
 
-  bootstrap:
+  bootstrap-integration:
     runs-on: ubuntu-latest
     steps:
-      - env:
+      - name: Install from GitHub
+        env:
           BOOTSTRAP_REVISION: ${{ github.sha }}
         run: |
           bootstrap="$(mktemp)"
-          trap 'rm -f "$bootstrap"' EXIT
-          curl -fsSL --progress-bar "https://github.com/kou64yama/dotfiles/raw/${BOOTSTRAP_REVISION}/bootstrap.sh" -o "$bootstrap"
-          bash "$bootstrap" "$BOOTSTRAP_REVISION"
-
-  regression:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Run installer regression tests
-        run: bash tests/run.sh
-      - name: Run install.sh outside repo cwd
-        run: |
           tmp_home="$(mktemp -d)"
-          trap 'rm -rf "$tmp_home"' EXIT
-          cd /tmp
-          HOME="$tmp_home" "$GITHUB_WORKSPACE/install.sh"
+          trap 'rm -f "$bootstrap"; rm -rf "$tmp_home"' EXIT
+          curl -fsSL --progress-bar "https://github.com/kou64yama/dotfiles/raw/${BOOTSTRAP_REVISION}/bootstrap.sh" -o "$bootstrap"
+          HOME="$tmp_home" bash "$bootstrap" "$BOOTSTRAP_REVISION"
+          test -f "$tmp_home/.gitconfig"
+          test -f "$tmp_home/.local/var/dotfiles.tgz"
 
   docker:
     runs-on: ubuntu-latest
