@@ -112,6 +112,7 @@ fi
 source ${ZIM_HOME}/init.zsh
 # }}} End configuration added by Zim Framework install
 
+#
 # Activate mise
 #
 
@@ -173,3 +174,9 @@ fi
 if command -v xh >/dev/null 2>&1; then
   alias http='xh'
 fi
+
+#
+# Claude Code
+#
+
+export BASH_MAX_OUTPUT_LENGTH=15000
