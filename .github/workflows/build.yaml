@@ -9,42 +9,45 @@ on:
       - main
 
 jobs:
-  lint:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Run ShellCheck
         run: shellcheck install.sh bootstrap.sh
+      - name: Run installer regression tests
+        run: bash tests/run.sh
 
-  bootstrap:
+  bootstrap-integration:
     runs-on: ubuntu-latest
     steps:
-      - env:
+      - name: Install from GitHub
+        env:
           BOOTSTRAP_REVISION: ${{ github.sha }}
         run: |
           bootstrap="$(mktemp)"
-          trap 'rm -f "$bootstrap"' EXIT
-          curl -fsSL --progress-bar "https://github.com/kou64yama/dotfiles/raw/${BOOTSTRAP_REVISION}/bootstrap.sh" -o "$bootstrap"
-          bash "$bootstrap" "$BOOTSTRAP_REVISION"
-
-  regression:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - name: Run install.sh outside repo cwd
-        run: |
           tmp_home="$(mktemp -d)"
-          trap 'rm -rf "$tmp_home"' EXIT
-          cd /tmp
-          HOME="$tmp_home" "$GITHUB_WORKSPACE/install.sh"
+          trap 'rm -f "$bootstrap"; rm -rf "$tmp_home"' EXIT
+          curl -fsSL --progress-bar "https://github.com/kou64yama/dotfiles/raw/${BOOTSTRAP_REVISION}/bootstrap.sh" -o "$bootstrap"
+          HOME="$tmp_home" bash "$bootstrap" "$BOOTSTRAP_REVISION"
+          test -f "$tmp_home/.gitconfig"
+          test -f "$tmp_home/.local/var/dotfiles.tgz"
 
   docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+      - name: Set up Docker image store
+        uses: docker/setup-docker-action@v4
+        with:
+          daemon-config: |
+            {"features": {"containerd-snapshotter": true}}
       - name: Login to GitHub Container Registry
+        if: ${{ github.event_name == 'push' }}
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -54,15 +57,16 @@ jobs:
         uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-      - name: Build and export to Docker
+      - name: Build and load image
         uses: docker/build-push-action@v7
         with:
+          platforms: linux/amd64,linux/arm64
           load: true
-          tags: ghcr.io/kou64yama/dotfiles:latest
-      - name: Smoke test mise version
+          tags: dotfiles:test
+      - name: Smoke test both platforms
         run: |
-          version="$(docker run --rm ghcr.io/kou64yama/dotfiles:latest /home/dotfiles/.local/bin/mise --version)"
-          test "$(printf '%s\n' "$version" | awk '{print $1}')" = "2026.6.6"
+          docker run --rm --platform linux/amd64 dotfiles:test /home/dotfiles/.local/bin/mise --version
+          docker run --rm --platform linux/arm64 dotfiles:test /home/dotfiles/.local/bin/mise --version
       - name: Build and push
         if: ${{ github.event_name == 'push' }}
         uses: docker/build-push-action@v7

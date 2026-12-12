@@ -64,3 +64,10 @@ For local installation, preview the patch before applying it:
 ```bash
 ./install.sh -i
 ```
+
+Run the installer regression tests with `bash tests/run.sh`. The tests use
+temporary home and repository directories.
+
+Add test functions to `tests/install.sh` (or a new file sourced by
+`tests/run.sh`) and register each with `run_test`. Use the assertions in
+`tests/test_helper.sh` to report failures.
